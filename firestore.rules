@@ -1,0 +1,180 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Security Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    function isBoundedStringList(value, maxItems) {
+      return value is list &&
+             value.size() <= maxItems &&
+             (value.size() == 0 || (value[0] is string && value[0].size() <= 500));
+    }
+
+    // ---- Entity Validation Blueprints ----
+
+    function isValidFarmPlot(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.cropType is string && data.cropType.size() >= 1 && data.cropType.size() <= 60 &&
+             (data.areaAcres is number) && data.areaAcres >= 0.01 && data.areaAcres <= 100000 &&
+             data.soilType in ['LOAM', 'CLAY', 'SANDY', 'SILT', 'PEAT'] &&
+             data.moisturePercent is int && data.moisturePercent >= 0 && data.moisturePercent <= 100 &&
+             data.growthStage is string && data.growthStage.size() >= 1 && data.growthStage.size() <= 50 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFarmTask(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.category in ['IRRIGATION', 'FERTILIZE', 'PEST_CONTROL', 'HARVEST', 'PLANTING', 'OTHER'] &&
+             (!('plotName' in data) || (data.plotName is string && data.plotName.size() <= 80)) &&
+             (!('dueDateLabel' in data) || (data.dueDateLabel is string && data.dueDateLabel.size() <= 40)) &&
+             data.completed is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCropDiagnosis(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.cropName is string && data.cropName.size() >= 1 && data.cropName.size() <= 80 &&
+             data.conditionName is string && data.conditionName.size() >= 1 && data.conditionName.size() <= 120 &&
+             data.severity in ['HEALTHY', 'LOW', 'MODERATE', 'SEVERE', 'CRITICAL'] &&
+             data.confidencePercent is int && data.confidencePercent >= 0 && data.confidencePercent <= 100 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 600 &&
+             isBoundedStringList(data.symptoms, 12) &&
+             isBoundedStringList(data.organicTreatments, 12) &&
+             isBoundedStringList(data.chemicalTreatments, 12) &&
+             isBoundedStringList(data.preventionTips, 12) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVoiceFieldNote(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.transcript is string && data.transcript.size() >= 1 && data.transcript.size() <= 10000 &&
+             data.sourceType in ['LIVE_MIC', 'UPLOADED_AUDIO'] &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 14400 &&
+             (!('cropTag' in data) || (data.cropTag is string && data.cropTag.size() <= 60)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // ---- User-Scoped Subcollections ----
+
+    match /users/{userId}/plots/{plotId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(plotId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(plotId) &&
+                       incoming().keys().hasAll(['userId', 'name', 'cropType', 'areaAcres', 'soilType', 'moisturePercent', 'growthStage', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'cropType', 'areaAcres', 'soilType', 'moisturePercent', 'growthStage', 'notes', 'createdAt', 'updatedAt']) &&
+                       isValidFarmPlot(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(plotId) &&
+                       isValidFarmPlot(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'cropType', 'areaAcres', 'soilType', 'moisturePercent', 'growthStage', 'notes', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(plotId);
+    }
+
+    match /users/{userId}/tasks/{taskId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(taskId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(taskId) &&
+                       incoming().keys().hasAll(['userId', 'title', 'category', 'completed', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'category', 'plotName', 'dueDateLabel', 'completed', 'createdAt', 'updatedAt']) &&
+                       isValidFarmTask(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(taskId) &&
+                       isValidFarmTask(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'plotName', 'dueDateLabel', 'completed', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(taskId);
+    }
+
+    match /users/{userId}/diagnoses/{diagnosisId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(diagnosisId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(diagnosisId) &&
+                       incoming().keys().hasAll(['userId', 'cropName', 'conditionName', 'severity', 'confidencePercent', 'summary', 'symptoms', 'organicTreatments', 'chemicalTreatments', 'preventionTips', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'cropName', 'conditionName', 'severity', 'confidencePercent', 'summary', 'symptoms', 'organicTreatments', 'chemicalTreatments', 'preventionTips', 'createdAt', 'updatedAt']) &&
+                       isValidCropDiagnosis(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(diagnosisId) &&
+                       isValidCropDiagnosis(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['cropName', 'conditionName', 'severity', 'confidencePercent', 'summary', 'symptoms', 'organicTreatments', 'chemicalTreatments', 'preventionTips', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(diagnosisId);
+    }
+
+    match /users/{userId}/voiceNotes/{noteId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(noteId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(noteId) &&
+                       incoming().keys().hasAll(['userId', 'title', 'transcript', 'sourceType', 'durationSeconds', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'transcript', 'sourceType', 'durationSeconds', 'cropTag', 'createdAt', 'updatedAt']) &&
+                       isValidVoiceFieldNote(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(noteId) &&
+                       isValidVoiceFieldNote(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'transcript', 'sourceType', 'durationSeconds', 'cropTag', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(noteId);
+    }
+  }
+}

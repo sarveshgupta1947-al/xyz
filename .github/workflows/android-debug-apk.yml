@@ -1,0 +1,195 @@
+name: Build & Publish Debug APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-debug-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug-apk:
+    name: Build Debug APK & Publish Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Prepare environment file (.env)
+        shell: bash
+        run: |
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+            echo "Created .env from .env.example"
+          fi
+
+      - name: Prepare debug keystore
+        shell: bash
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -f debug.keystore ]; then
+            echo "Using existing debug.keystore"
+          elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > debug.keystore
+            echo "Decoded debug.keystore from DEBUG_KEYSTORE_BASE64 secret"
+          elif [ -f debug.keystore.base64 ]; then
+            tr -d '[:space:]' < debug.keystore.base64 | base64 --decode > debug.keystore
+            echo "Decoded debug.keystore from debug.keystore.base64"
+          else
+            keytool -genkeypair -noprompt \
+              -storetype PKCS12 \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            echo "Generated temporary debug.keystore"
+          fi
+          ls -lh debug.keystore
+
+      - name: Build Debug APK
+        shell: bash
+        run: |
+          if [ -f ./gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x ./gradlew
+            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          else
+            echo "Gradle wrapper missing; falling back to system gradle"
+            gradle :app:assembleDebug --no-daemon --stacktrace
+          fi
+
+      - name: Stage APK and collect build metadata
+        id: meta
+        shell: bash
+        run: |
+          APK_SOURCE="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | head -n 1)"
+          if [ -z "$APK_SOURCE" ] || [ ! -s "$APK_SOURCE" ]; then
+            echo "::error::No debug APK was produced under app/build/outputs/apk/debug/"
+            exit 1
+          fi
+
+          mkdir -p dist
+          cp -f "$APK_SOURCE" dist/app-debug.apk
+
+          SHA256="$(sha256sum dist/app-debug.apk | awk '{print $1}')"
+          SIZE_MB="$(du -h dist/app-debug.apk | awk '{print $1}')"
+          COMMIT_SHORT="$(git rev-parse --short HEAD)"
+          BUILD_DATE="$(date -u '+%Y-%m-%d %H:%M UTC')"
+
+          APP_NAME="$(python3 -c '
+          import xml.etree.ElementTree as ET, os
+          p = "app/src/main/res/values/strings.xml"
+          name = "Android App"
+          if os.path.exists(p):
+              for el in ET.parse(p).getroot().findall("string"):
+                  if el.attrib.get("name") == "app_name" and el.text:
+                      name = el.text.strip()
+                      break
+          print(name)
+          ')"
+
+          META_INFO="$(python3 -c '
+          import json, os
+          p = "app/build/outputs/apk/debug/output-metadata.json"
+          app_id = "unknown"
+          ver_name = "unknown"
+          ver_code = "unknown"
+          if os.path.exists(p):
+              data = json.load(open(p))
+              app_id = data.get("applicationId", app_id)
+              elems = data.get("elements") or []
+              if elems:
+                  ver_name = str(elems[0].get("versionName", ver_name))
+                  ver_code = str(elems[0].get("versionCode", ver_code))
+          print(f"{app_id}|{ver_name}|{ver_code}")
+          ')"
+
+          APP_ID="${META_INFO%%|*}"
+          REST="${META_INFO#*|}"
+          VER_NAME="${REST%%|*}"
+          VER_CODE="${REST#*|}"
+
+          echo "app_name=$APP_NAME" >> "$GITHUB_OUTPUT"
+          echo "app_id=$APP_ID" >> "$GITHUB_OUTPUT"
+          echo "ver_name=$VER_NAME" >> "$GITHUB_OUTPUT"
+          echo "ver_code=$VER_CODE" >> "$GITHUB_OUTPUT"
+          echo "size_mb=$SIZE_MB" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "commit_short=$COMMIT_SHORT" >> "$GITHUB_OUTPUT"
+          echo "build_date=$BUILD_DATE" >> "$GITHUB_OUTPUT"
+          echo "direct_url=https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/app-debug.apk" >> "$GITHUB_OUTPUT"
+
+          ls -lh dist/app-debug.apk
+
+      - name: Write release notes
+        shell: bash
+        run: |
+          cat <<EOF > dist/release-notes.md
+          ### ${{ steps.meta.outputs.app_name }} — Latest Debug APK
+
+          **Direct Download URL:** ${{ steps.meta.outputs.direct_url }}
+
+          | Field | Value |
+          | :--- | :--- |
+          | **Application ID** | \`${{ steps.meta.outputs.app_id }}\` |
+          | **Version** | \`${{ steps.meta.outputs.ver_name }}\` (code \`${{ steps.meta.outputs.ver_code }}\`) |
+          | **APK Size** | \`${{ steps.meta.outputs.size_mb }}\` |
+          | **Commit** | \`${{ steps.meta.outputs.commit_short }}\` |
+          | **Built** | ${{ steps.meta.outputs.build_date }} |
+          | **SHA-256** | \`${{ steps.meta.outputs.sha256 }}\` |
+
+          #### How to install on Android
+          1. Tap the direct download URL above on your Android phone to download \`app-debug.apk\`.
+          2. Open the downloaded file and allow **Install unknown apps** when prompted.
+          EOF
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: dist/app-debug.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish permanent latest GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-debug
+          target_commitish: ${{ github.sha }}
+          name: "Latest Debug APK (${{ steps.meta.outputs.app_name }})"
+          body_path: dist/release-notes.md
+          draft: false
+          prerelease: false
+          make_latest: "true"
+          fail_on_unmatched_files: true
+          files: |
+            dist/app-debug.apk

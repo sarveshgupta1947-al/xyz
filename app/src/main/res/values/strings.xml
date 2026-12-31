@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">FieldWise</string>
+    <string name="app_tagline">Your AI field companion</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_doctor">Doctor</string>
+    <string name="nav_weather">Weather</string>
+    <string name="nav_voice">Voice</string>
+    <string name="nav_ask">Ask AI</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Sign out</string>
+    <string name="cd_app_logo">FieldWise emblem</string>
+    <string name="cd_hero_farm">Sunlit terraced farmland at dawn</string>
+    <string name="cd_crop_diagnose">Dewy green crop leaves</string>
+    <string name="cd_weather_field">Irrigated green farmland beneath rain clouds</string>
+    <string name="cd_voice_notes">Field notebook and wheat stalks</string>
+    <string name="cd_profile">Account profile</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_delete">Delete</string>
+    <string name="cd_send">Send message</string>
+    <string name="cd_record">Record audio</string>
+    <string name="cd_stop_record">Stop recording</string>
+    <string name="cd_upload_audio">Upload audio recording</string>
+    <string name="cd_pick_image">Pick plant photo</string>
+    <string name="cd_refresh_weather">Refresh weather</string>
+    <string name="cd_use_gps">Use device location</string>
+</resources>

@@ -1,0 +1,218 @@
+{
+  "entities": {
+    "FarmPlot": {
+      "title": "FarmPlot",
+      "description": "A crop plot or field tracked by the farmer.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the plot or field."
+        },
+        "cropType": {
+          "type": "string",
+          "description": "Primary crop planted in this plot."
+        },
+        "areaAcres": {
+          "type": "number",
+          "description": "Plot size in acres."
+        },
+        "soilType": {
+          "type": "string",
+          "enum": ["LOAM", "CLAY", "SANDY", "SILT", "PEAT"],
+          "description": "Soil texture classification."
+        },
+        "moisturePercent": {
+          "type": "integer",
+          "description": "Current estimated soil moisture percentage (0-100)."
+        },
+        "growthStage": {
+          "type": "string",
+          "description": "Current growth stage (e.g. Vegetative, Flowering)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional plot notes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "name", "cropType", "areaAcres", "soilType", "moisturePercent", "growthStage", "createdAt", "updatedAt"]
+    },
+    "FarmTask": {
+      "title": "FarmTask",
+      "description": "An actionable daily farming task or reminder.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Task description."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["IRRIGATION", "FERTILIZE", "PEST_CONTROL", "HARVEST", "PLANTING", "OTHER"],
+          "description": "Task category."
+        },
+        "plotName": {
+          "type": "string",
+          "description": "Optional associated plot name."
+        },
+        "dueDateLabel": {
+          "type": "string",
+          "description": "Optional human-readable due date label."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the task is finished."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "title", "category", "completed", "createdAt", "updatedAt"]
+    },
+    "CropDiagnosis": {
+      "title": "CropDiagnosis",
+      "description": "Saved AI crop health diagnosis with organic and chemical treatment options.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "cropName": {
+          "type": "string",
+          "description": "Identified plant or crop name."
+        },
+        "conditionName": {
+          "type": "string",
+          "description": "Identified disease, pest, or Healthy status."
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["HEALTHY", "LOW", "MODERATE", "SEVERE", "CRITICAL"],
+          "description": "Disease severity classification."
+        },
+        "confidencePercent": {
+          "type": "integer",
+          "description": "Model confidence score (0-100)."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Brief diagnostic summary."
+        },
+        "symptoms": {
+          "type": "array",
+          "description": "Observed visual symptoms."
+        },
+        "organicTreatments": {
+          "type": "array",
+          "description": "Recommended organic treatment actions."
+        },
+        "chemicalTreatments": {
+          "type": "array",
+          "description": "Recommended chemical treatment actions."
+        },
+        "preventionTips": {
+          "type": "array",
+          "description": "Long-term prevention tips."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "cropName", "conditionName", "severity", "confidencePercent", "summary", "symptoms", "organicTreatments", "chemicalTreatments", "preventionTips", "createdAt", "updatedAt"]
+    },
+    "VoiceFieldNote": {
+      "title": "VoiceFieldNote",
+      "description": "Transcribed voice field observation created with Gemini 3.5 Transcribe.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short title for the note."
+        },
+        "transcript": {
+          "type": "string",
+          "description": "Full transcribed text."
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["LIVE_MIC", "UPLOADED_AUDIO"],
+          "description": "Whether captured live or uploaded."
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Audio duration in seconds."
+        },
+        "cropTag": {
+          "type": "string",
+          "description": "Optional crop or plot tag."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "title", "transcript", "sourceType", "durationSeconds", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/plots/{plotId}": {
+      "schema": { "$ref": "#/entities/FarmPlot" },
+      "description": "User-isolated farm plots and soil moisture state."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/FarmTask" },
+      "description": "User-isolated farm tasks and daily checklists."
+    },
+    "/users/{userId}/diagnoses/{diagnosisId}": {
+      "schema": { "$ref": "#/entities/CropDiagnosis" },
+      "description": "User-isolated AI crop disease diagnosis history."
+    },
+    "/users/{userId}/voiceNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/VoiceFieldNote" },
+      "description": "User-isolated voice transcripts and field observations."
+    }
+  }
+}
